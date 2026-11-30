@@ -1,3 +1,51 @@
+linuxmuster-api7 (1:7.4.17~edu) lmn74; urgency=high
+
+  * Merge upstream 7.4.17 (security release). Upstream notes:
+  * [security] Teachers could add users to any AD group through the
+    management groups routes: only management groups are accepted.
+  * [security] Root command execution through the target directory of
+    POST /exammode/stop.
+  * [security] /query is limited to the own school, except for global
+    administrators, and never returns first passwords.
+  * [security] Parents and staff have the same rank as teachers. A user
+    can't act on another user of the same rank or of another school.
+  * [security] First passwords of other users are hidden from teachers
+    (except students) and from school administrators (administrators).
+  * [security] School administrators only see the administrators and
+    bind users of their own school.
+  * [security] [sessions] The members of a new session and the owner of
+    a session are checked.
+  * [vdi] VDI groups return a display name and the OS family, the
+    connection returns the VM assigned by the broker.
+  * [samba] smbstatus is read through linuxmuster-tools.
+  * edulution fork: the dependency on linuxmuster-tools7 is clamped to
+    (>= 1:7.4.21~) instead of (>= 7.4.21), the epoch idiom that keeps the
+    fork from being mixed with the upstream package.
+
+ -- Lukas Lukic-Spitznagel <lukas.spitznagel@netzint.de>  Tue, 18 Nov 2026 14:00:00 +0100
+
+linuxmuster-api7 (1:7.4.16~edu) lmn74; urgency=medium
+
+  * edulution fork. The package keeps its upstream name, so the epoch 1: is
+    what makes it win against the same package from deb.linuxmuster.net.
+  * The version carries the suffix ~edu on top of the epoch, so apt policy,
+    dpkg -l and the motd show at a glance that this is the edulution build
+    and not the upstream package. "~" sorts before the empty string, so
+    1:7.4.16~edu stays below a hypothetical 1:7.4.16 while still outranking
+    every upstream 7.x, which carries no epoch at all. The versioned
+    dependencies on the fork's own packages therefore clamp on "(>=
+    1:x.y.z~)", the Debian idiom that also accepts a tilde suffix.
+  * Depend on linuxmuster-tools7 (>= 1:7.4.20~), so the fork cannot be mixed
+    with the upstream package.
+  * The github-release job asks for contents: write. The repository's
+    default GITHUB_TOKEN permission is read, so creating the release would
+    have failed with a 403 on the first tag. Granting it on the job keeps
+    the default untouched for every other workflow.
+  * Release workflow publishes to edulution-io/edulution-package-server
+    instead of linuxmuster/deb, into the Ubuntu codename resolute.
+
+ -- Lukas Lukic-Spitznagel <lukas.spitznagel@netzint.de>  Fri, 13 Nov 2026 12:00:00 +0100
+
 linuxmuster-api7 (7.4.16) lmn74; urgency=medium
 
   * [security] [linbo] The onboot routes no longer return the

@@ -1,3 +1,10 @@
+> [!NOTE]
+> **This is the edulution fork of [linuxmuster-api](https://github.com/linuxmuster/linuxmuster-api).**
+> We build on the great work of the linuxmuster.net community. Maintaining our own
+> fork gives us the flexibility to ship security fixes and new features to edulution
+> installations quickly, and we actively contribute our changes back to the community
+> project. The packages are published at [package.edulution.io](https://package.edulution.io).
+
 # linuxmuster-api
 
 Linuxmuster API is the main evolution for the next linuxmuster.net's server, version 8.
@@ -5,7 +12,7 @@ Based on the wonderful [FastAPI](https://fastapi.tiangolo.com/), it will give th
 
 ## Installation
 
-Simply install the package `linumxuster-api7` from our [deb repository](https://github.com/linuxmuster/deb).
+Simply install the package `linuxmuster-api7` from the edulution package repository [package.edulution.io](https://package.edulution.io).
 
 After the installation, the `uvicorn` server should start automatically ans listen on port 8001.
 You can manage it via `systemctl`:
@@ -61,17 +68,6 @@ An user can get a valid JWT token by sending username and password via Basic aut
 ### First request
 
 You are yet so far to launch your first request, just send a GET request with your JWT to https://SERVER:8001/v1/schoolclasses and you will get a whole list of all schoolclasses on the server ! Have fun with it :)
-
-## Maintainance Details
-    
-Linuxmuster.net official | ✅ YES
-:---: | :---: 
-[Community support](https://ask.linuxmuster.net) | ✅ YES*
-Actively developed | ✅ YES
-Maintainer organisation |  Linuxmuster.net / Netzint GmbH  
-Primary maintainer | [@kiarn](https://github.com/kiarn)
-    
-* The linuxmuster community consists of people who are nice and happy to help. They are not directly involved in the development though, and might not be able to help in any case.
 
 ## Development
 

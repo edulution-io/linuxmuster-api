@@ -12,6 +12,14 @@ class UserList(BaseModel):
 
     users: list | None = None
 
+class GroupList(BaseModel):
+    """
+    A list of cn from schoolclasses or projects, for nesting them in a group.
+    """
+
+
+    groups: list | None = None
+
 class LMNShareQuota(BaseModel):
     """
     Model for quotas of shares.
@@ -35,6 +43,7 @@ class Group(BaseModel):
     mailalias: bool = False
     maillist: bool = False
     mailquota: int | None = None
+    membergroups: list = []
     members: list = []
     proxyAddresses: list | None = []
     quota: list[LMNShareQuota] | None = []
@@ -151,12 +160,15 @@ class StopExam(BaseModel):
     """
     users is a list of samaccountname from whom stop the exam. The attribute group_type (like "schoolclass") and
     group_name (like "8a") are used to build the path name of the directory which will contain the collected files.
+    target is the name of that directory, as returned by a previous stop request: set it to collect the users of
+    several requests in one directory.
     """
 
 
     users: list | None = None
     group_type: str | None = None
     group_name: str | None = None
+    target: str | None = None
 
 class PrintPasswordsSchoolclassesParameter(BaseModel):
     """
@@ -449,3 +461,12 @@ class DomainPasswordPolicy(BaseModel):
     min_pwd_age: int | None = None
     max_pwd_age: int | None = None
     complexity: bool | None = None
+
+
+class ConnectionRequest(BaseModel):
+    """
+    Request body for a VDI connection (POST /vdi/connection).
+    """
+
+    group: str
+    user: str

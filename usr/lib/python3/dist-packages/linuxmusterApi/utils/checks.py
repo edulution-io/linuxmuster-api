@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from linuxmusterTools.common.checks import NameChecker
 from linuxmusterTools.ldapconnector import LMNLdapReader as lr
 from linuxmusterTools.ldapconnector.checks import is_valid_school
-from linuxmusterTools.linbo.group_ids import split_linbo_group_id
+from linuxmusterTools.linbo.config import LinboConfigManager
 from linuxmusterTools.linbo import ImageExistsError, IncompleteImageInfoError, LINBO_PATH, timestamp2date
 from linuxmusterTools.passwords import PasswordRules
 
@@ -188,7 +188,23 @@ def get_printer_or_404(printer, school):
 
     return printer_details
 
-def get_dn_or_404(route, name, kind):
+def check_management_group_or_404(group, school):
+    """
+    Only real management groups of the school (OU=Management) may be modified
+    through the /managementgroups endpoints, never arbitrary AD groups like
+    "Domain Admins".
+    """
+
+    cn = group if school == 'default-school' else f"{school}-{group}"
+    try:
+        found = lr.getval(f'/managementgroups/{cn}', 'cn', school=school)
+    except Exception:
+        # Names with characters out of the route pattern, e.g. "Domain Admins"
+        found = None
+    if found != cn:
+        raise HTTPException(status_code=404, detail=f"Management group {group} not found.")
+
+def get_dn_or_404(route, name, kind, school=None):
     """
     Resolve the distinguishedName of an object, or raise an error naming it.
 
@@ -204,12 +220,15 @@ def get_dn_or_404(route, name, kind):
     :param route: Ldap router path of the object type, e.g. "users" or "units"
     :param name: cn of the object to resolve
     :param kind: Human readable object type, used in the error detail
+    :param school: School to search in, for routes scoped to a school like
+    "units". Without it, the router searches in default-school.
     :return: The distinguishedName of the object
     :raises HTTPException: 400 for an exam account, 404 for an unknown name
     """
 
 
-    dn = lr.getval(f'/{route}/{name}', 'distinguishedName')
+    search = {'school': school} if school else {}
+    dn = lr.getval(f'/{route}/{name}', 'distinguishedName', **search)
 
     if not dn:
         if route == 'users' and lr.getval(f'/users/exam/{name}', 'distinguishedName'):
@@ -236,9 +255,10 @@ def check_valid_school_or_404(school):
 def check_linbo_group_access(group_id, who):
     """
     A school-administrator may only address the hardware groups of their own
-    school: the id of a group names its school (``<school>__<group>``, plain
-    for default-school, see linuxmusterTools.linbo.group_ids). A
-    global-administrator may address every group.
+    school, as LinboConfigManager.owner_school() gives them: a qualified id
+    (``<school>__<group>``) belongs to the school in its name, a plain id to
+    the school in the ``School =`` line of its start.conf, else to
+    default-school. A global-administrator may address every group.
 
     :raises HTTPException 403: the group belongs to another school
     """
@@ -246,7 +266,7 @@ def check_linbo_group_access(group_id, who):
     if who.school == 'global':
         return
 
-    if split_linbo_group_id(group_id)[0] != who.school:
+    if LinboConfigManager().owner_school(group_id) != who.school:
         raise HTTPException(status_code=403, detail="Forbidden")
 
 
