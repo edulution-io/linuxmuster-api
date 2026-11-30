@@ -21,8 +21,8 @@ router = APIRouter(
 
 PRINT_DIR = '/var/lib/sophomorix/print-data'
 
-# Logins, classes and schools as sophomorix creates them
-PRINT_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
+# Logins, classes and schools as sophomorix creates them, separated by commas
+PRINT_NAMES = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*(,[A-Za-z0-9][A-Za-z0-9._-]*)*')
 
 # Number of locks the callers are spread over
 PRINT_LOCKS = 64
@@ -105,21 +105,27 @@ def sophomorixprint_cmd(who, config, schoolclasses=[], users=[]):
 
 
     # Names only, nothing sophomorix-print could read as an option
-    for name in [who.user, config.school or '', *schoolclasses, *users]:
-        if name and not PRINT_NAME.fullmatch(name):
-            raise HTTPException(status_code=400, detail=f"Invalid name {name!r}.")
+    caller = who.user
+    if not PRINT_NAMES.fullmatch(caller):
+        raise HTTPException(status_code=400, detail=f"Invalid name {caller!r}.")
+    cmd = ['sophomorix-print', f'--caller={caller}']
 
-    cmd =  ['sophomorix-print', f'--caller={who.user}']
-
-    if who.school == 'global' and config.school:
-        cmd.append(f'--school={config.school}')
-    elif who.school != 'global':
-        cmd.append(f'--school={who.school}')
+    school = config.school if who.school == 'global' and config.school else (who.school if who.school != 'global' else '')
+    if school:
+        if not PRINT_NAMES.fullmatch(school):
+            raise HTTPException(status_code=400, detail=f"Invalid name {school!r}.")
+        cmd.append(f'--school={school}')
 
     if schoolclasses:
-        cmd.append(f"--class={','.join(schoolclasses)}")
+        names = ','.join(schoolclasses)
+        if not PRINT_NAMES.fullmatch(names):
+            raise HTTPException(status_code=400, detail=f"Invalid name in {names!r}.")
+        cmd.append(f'--class={names}')
     elif users:
-        cmd.append(f"--user={','.join(users)}")
+        names = ','.join(users)
+        if not PRINT_NAMES.fullmatch(names):
+            raise HTTPException(status_code=400, detail=f"Invalid name in {names!r}.")
+        cmd.append(f'--user={names}')
     else:
         raise HTTPException(status_code=400, detail=f"This group does not contain users whose passwords can be printed out.")
 
