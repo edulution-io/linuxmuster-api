@@ -269,16 +269,18 @@ def test_a_comment_is_recognised_by_the_first_column():
     check_rows_or_400([{'b': 'x', 'a': '# y;z'}], ['a', 'b'])
 
 
-@pytest.mark.parametrize('ip', ['10.0.0.5$(touch /tmp/x)', '10.0.0.256', '10.0.0', '010.0.0.1', '10.0.0.1 '])
+@pytest.mark.parametrize('ip', ['10.0.0.5$(touch /tmp/x)', '10.0.0.256', '10.0.0', '010.0.0.1', '10.0.0.1x'])
 def test_device_ips_are_refused(ip):
     with pytest.raises(HTTPException):
-        check_device_ips_or_400([{'room': 'r1', 'hostname': 'pc01', 'ip': ip.strip() + ('x' if ip.endswith(' ') else '')}])
+        check_device_ips_or_400([{'room': 'r1', 'hostname': 'pc01', 'ip': ip}])
 
 
 def test_device_ips_accepted():
     check_device_ips_or_400([
         {'room': 'r1', 'hostname': 'pc01', 'ip': '10.0.0.1'},
         {'room': 'r1', 'hostname': 'pc02', 'ip': 'DHCP'},
+        # sophomorix-device trims the address as well
+        {'room': 'r1', 'hostname': 'pc03', 'ip': ' 10.0.0.3 '},
         {'room': '# comment 10.0.0.5$(x)', 'ip': None},
         {'room': '', 'hostname': '', 'ip': ''},
     ])
