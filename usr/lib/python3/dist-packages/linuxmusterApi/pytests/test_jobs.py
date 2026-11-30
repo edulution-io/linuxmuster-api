@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from security import AuthenticatedUser
 from utils import jobs
-from utils.csvfiles import check_rows_or_400, etag, unchanged_or_412
+from utils.csvfiles import check_device_ips_or_400, check_rows_or_400, etag, unchanged_or_412
 
 
 def who(role='schooladministrator', user='sa', school='abc'):
@@ -267,4 +267,19 @@ def test_a_comment_is_recognised_by_the_first_column():
     with pytest.raises(HTTPException):
         check_rows_or_400([{'b': '# x', 'a': 'y;z'}], ['a', 'b'])
     check_rows_or_400([{'b': 'x', 'a': '# y;z'}], ['a', 'b'])
+
+
+@pytest.mark.parametrize('ip', ['10.0.0.5$(touch /tmp/x)', '10.0.0.256', '10.0.0', '010.0.0.1', '10.0.0.1 '])
+def test_device_ips_are_refused(ip):
+    with pytest.raises(HTTPException):
+        check_device_ips_or_400([{'room': 'r1', 'hostname': 'pc01', 'ip': ip.strip() + ('x' if ip.endswith(' ') else '')}])
+
+
+def test_device_ips_accepted():
+    check_device_ips_or_400([
+        {'room': 'r1', 'hostname': 'pc01', 'ip': '10.0.0.1'},
+        {'room': 'r1', 'hostname': 'pc02', 'ip': 'DHCP'},
+        {'room': '# comment 10.0.0.5$(x)', 'ip': None},
+        {'room': '', 'hostname': '', 'ip': ''},
+    ])
 
