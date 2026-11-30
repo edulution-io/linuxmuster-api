@@ -68,3 +68,12 @@ def test_the_file_stays_in_the_print_directory(print_dir, monkeypatch, filename)
         print_passwords.print_file(WHO, SimpleNamespace(), filename, users=['max'])
     assert error.value.status_code == 400
 
+
+@pytest.mark.parametrize('selection', [{'users': ['-x']}, {'schoolclasses': ['5a', '--template=/tmp/t']}, {'users': ['a,b']}])
+def test_names_which_could_be_options_are_refused(monkeypatch, selection):
+    monkeypatch.setattr(print_passwords.subprocess, 'check_call', lambda *a, **k: pytest.fail('must not run'))
+    config = SimpleNamespace(school=None, format='pdf', pdflatex=True, one_per_page=False, nosplit_names=False)
+    with pytest.raises(HTTPException) as error:
+        print_passwords.sophomorixprint_cmd(WHO, config, **selection)
+    assert error.value.status_code == 400
+
