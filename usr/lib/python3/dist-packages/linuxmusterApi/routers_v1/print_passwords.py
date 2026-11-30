@@ -49,7 +49,10 @@ def print_file(who, config, filename, **selection):
     """
 
 
-    path = os.path.join(PRINT_DIR, filename)
+    # The name contains the class or the caller: it must stay a file of PRINT_DIR
+    path = os.path.normpath(os.path.join(PRINT_DIR, filename))
+    if not path.startswith(f'{PRINT_DIR}/') or os.path.dirname(path) != PRINT_DIR:
+        raise HTTPException(status_code=400, detail=f"Invalid file name {filename!r}.")
 
     with print_lock(who.user):
         for extension in ('csv', 'pdf', 'ps', 'dvi', 'tex'):

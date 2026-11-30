@@ -59,3 +59,12 @@ def test_a_csv_export_does_not_run_latex(monkeypatch, fmt, pdflatex, command):
     config = SimpleNamespace(format=fmt, pdflatex=pdflatex, one_per_page=False, nosplit_names=False, school='')
     print_passwords.sophomorixprint_cmd(WHO, config, users=['max'])
     assert calls[0][-2:] == command
+
+
+@pytest.mark.parametrize('filename', ['../x.pdf', 'a/b.pdf', '/etc/passwd'])
+def test_the_file_stays_in_the_print_directory(print_dir, monkeypatch, filename):
+    monkeypatch.setattr(print_passwords, 'sophomorixprint_cmd', lambda *a, **k: None)
+    with pytest.raises(HTTPException) as error:
+        print_passwords.print_file(WHO, SimpleNamespace(), filename, users=['max'])
+    assert error.value.status_code == 400
+
