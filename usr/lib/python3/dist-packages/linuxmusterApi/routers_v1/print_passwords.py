@@ -105,6 +105,8 @@ def sophomorixprint_cmd(who, config, schoolclasses=[], users=[]):
 
 
     # Names only, nothing sophomorix-print could read as an option
+    if any(',' in name for name in [*schoolclasses, *users]):
+        raise HTTPException(status_code=400, detail="A name must not contain a comma.")
     caller = who.user
     if not PRINT_NAMES.fullmatch(caller):
         raise HTTPException(status_code=400, detail=f"Invalid name {caller!r}.")
