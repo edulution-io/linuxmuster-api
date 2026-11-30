@@ -1,5 +1,6 @@
 import fcntl
 import os
+import re
 import subprocess
 import zlib
 from contextlib import contextmanager
@@ -19,6 +20,9 @@ router = APIRouter(
 )
 
 PRINT_DIR = '/var/lib/sophomorix/print-data'
+
+# Logins, classes and schools as sophomorix creates them
+PRINT_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
 
 # Number of locks the callers are spread over
 PRINT_LOCKS = 64
@@ -100,17 +104,22 @@ def sophomorixprint_cmd(who, config, schoolclasses=[], users=[]):
     """
 
 
-    cmd =  ['sophomorix-print', '--caller', who.user]
+    # Names only, nothing sophomorix-print could read as an option
+    for name in [who.user, config.school or '', *schoolclasses, *users]:
+        if name and not PRINT_NAME.fullmatch(name):
+            raise HTTPException(status_code=400, detail=f"Invalid name {name!r}.")
+
+    cmd =  ['sophomorix-print', f'--caller={who.user}']
 
     if who.school == 'global' and config.school:
-        cmd.extend(['--school', config.school])
+        cmd.append(f'--school={config.school}')
     elif who.school != 'global':
-        cmd.extend(['--school', who.school])
+        cmd.append(f'--school={who.school}')
 
     if schoolclasses:
-        cmd.extend(['--class', ','.join(schoolclasses)])
+        cmd.append(f"--class={','.join(schoolclasses)}")
     elif users:
-        cmd.extend(['--user', ','.join(users)])
+        cmd.append(f"--user={','.join(users)}")
     else:
         raise HTTPException(status_code=400, detail=f"This group does not contain users whose passwords can be printed out.")
 
