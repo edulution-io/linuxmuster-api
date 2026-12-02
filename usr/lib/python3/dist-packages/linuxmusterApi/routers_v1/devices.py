@@ -208,9 +208,10 @@ def post_management_list_content(school: str, content: MgmtList, response: Respo
     to request. This will overwrite the content of the CSV file, but LMNFile automatically makes a backup of the old
     CSV file.
 
-    Values must not contain `;`, `"` or line breaks. With an `If-Match` header
-    (the `ETag` of the GET), it is refused with 412 if the file was changed in
-    the meantime.
+    Values must not contain `;`, `"` or line breaks, and `ip` must be an IPv4
+    address or `DHCP`, otherwise 400 naming the lines. With an `If-Match`
+    header (the `ETag` of the GET), it is refused with 412 if the file was
+    changed in the meantime.
 
     ### Access
     - global-administrators

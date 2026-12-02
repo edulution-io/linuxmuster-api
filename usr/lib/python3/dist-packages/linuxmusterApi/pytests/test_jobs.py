@@ -269,19 +269,37 @@ def test_a_comment_is_recognised_by_the_first_column():
     check_rows_or_400([{'b': 'x', 'a': '# y;z'}], ['a', 'b'])
 
 
-@pytest.mark.parametrize('ip', ['10.0.0.5$(touch /tmp/x)', '10.0.0.256', '10.0.0', '010.0.0.1', '10.0.0.1x'])
+@pytest.mark.parametrize('ip', ['10.0.0.5$(touch /tmp/x)', '10.0.0.256', '10.0.0', '10.0.0.1x', ' DHCP ', '\xa010.0.0.1', '', '  '])
 def test_device_ips_are_refused(ip):
-    with pytest.raises(HTTPException):
+    with pytest.raises(HTTPException) as error:
         check_device_ips_or_400([{'room': 'r1', 'hostname': 'pc01', 'ip': ip}])
+    assert 'Line 1' in error.value.detail
 
 
 def test_device_ips_accepted():
     check_device_ips_or_400([
         {'room': 'r1', 'hostname': 'pc01', 'ip': '10.0.0.1'},
         {'room': 'r1', 'hostname': 'pc02', 'ip': 'DHCP'},
-        # sophomorix-device trims the address as well
-        {'room': 'r1', 'hostname': 'pc03', 'ip': ' 10.0.0.3 '},
+        # sophomorix-device trims ASCII blanks and accepts leading zeros
+        {'room': 'r1', 'hostname': 'pc03', 'ip': ' 10.0.0.3\t'},
+        {'room': 'r1', 'hostname': 'pc04', 'ip': '010.000.000.004'},
         {'room': '# comment 10.0.0.5$(x)', 'ip': None},
         {'room': '', 'hostname': '', 'ip': ''},
     ])
 
+
+def test_the_devices_list_is_not_written_with_a_bad_ip(monkeypatch):
+    from fastapi import Response
+    from routers_v1 import devices
+    from routers_v1.body_schemas import MgmtList
+    from security import AuthenticatedUser
+
+    monkeypatch.setattr(devices, 'LMNFile', lambda *a, **k: pytest.fail('must not write'))
+    from utils import checks
+    monkeypatch.setattr(checks, 'is_valid_school', lambda school: True)
+    admin = AuthenticatedUser(dn='', user='ga', role='globaladministrator', school='global')
+    with pytest.raises(HTTPException) as error:
+        devices.post_management_list_content(
+            school='default-school', content=MgmtList(data=[{'room': 'r1', 'hostname': 'pc01', 'ip': '10.0.0.1$(x)'}]),
+            response=Response(), if_match=None, who=admin)
+    assert error.value.status_code == 400 and 'Line 1' in error.value.detail

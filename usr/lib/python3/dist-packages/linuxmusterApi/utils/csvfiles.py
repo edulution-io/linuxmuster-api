@@ -147,13 +147,14 @@ def check_rows_or_400(rows, columns=None):
 
 
 # Four numbers from 0 to 255 without leading zeros
-IPV4 = re.compile(r'(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}')
+# Four numbers from 0 to 255, leading zeros allowed like sophomorix-device does
+IPV4 = re.compile(r'0*(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\.0*(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}')
 
 
 def check_device_ips_or_400(rows):
     """
     The ip column of devices.csv goes into commands of sophomorix-device:
-    only an IPv4 address, DHCP or nothing.
+    only an IPv4 address or DHCP. Comment and empty lines are skipped.
 
     :raises HTTPException 400: naming every invalid address
     """
@@ -163,8 +164,10 @@ def check_device_ips_or_400(rows):
         room = str(row.get('room') or '')
         if room.startswith('#') or not any(row.values()):
             continue
-        ip = str(row.get('ip') or '').strip()
-        if ip and ip != 'DHCP' and not IPV4.fullmatch(ip):
+        # The same rules as check_ip of sophomorix-device: DHCP exactly, or an
+        # address with ASCII blanks around it. An empty ip stops the import too.
+        ip = str(row.get('ip') or '')
+        if ip != 'DHCP' and not IPV4.fullmatch(ip.strip(' \t')):
             errors.append(f"Line {number}: {ip!r} is no valid IPv4 address")
 
     if errors:
