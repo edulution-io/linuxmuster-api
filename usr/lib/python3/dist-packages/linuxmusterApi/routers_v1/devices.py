@@ -10,7 +10,7 @@ from linuxmusterTools.lmnfile import LMNFile
 from linuxmusterTools.samba_util import DeviceManager
 from utils.checks import get_printer_or_404
 from utils import jobs
-from utils.csvfiles import check_rows_or_400, etag, fieldnames, read_with_etag, unchanged_or_412
+from utils.csvfiles import check_device_ips_or_400, check_rows_or_400, etag, fieldnames, read_with_etag, unchanged_or_412
 from utils.sophomorix import lmn_getSophomorixValue
 from .body_schemas import MgmtList, Device
 from utils.checks import check_valid_school_or_404, require_school
@@ -208,9 +208,10 @@ def post_management_list_content(school: str, content: MgmtList, response: Respo
     to request. This will overwrite the content of the CSV file, but LMNFile automatically makes a backup of the old
     CSV file.
 
-    Values must not contain `;`, `"` or line breaks. With an `If-Match` header
-    (the `ETag` of the GET), it is refused with 412 if the file was changed in
-    the meantime.
+    Values must not contain `;`, `"` or line breaks, and `ip` must be an IPv4
+    address or `DHCP`, otherwise 400 naming the lines. With an `If-Match`
+    header (the `ETag` of the GET), it is refused with 412 if the file was
+    changed in the meantime.
 
     ### Access
     - global-administrators
@@ -236,6 +237,7 @@ def post_management_list_content(school: str, content: MgmtList, response: Respo
     path = f"/etc/linuxmuster/sophomorix/{school}/{prefix}devices.csv"
 
     check_rows_or_400(content.data, fieldnames(path))
+    check_device_ips_or_400(content.data)
 
     # Filter status key if given
     for d in content.data:

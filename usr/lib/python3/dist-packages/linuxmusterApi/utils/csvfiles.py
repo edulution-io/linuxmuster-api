@@ -9,6 +9,7 @@ overwriting the other change. Without If-Match, the file is written as before.
 
 import fcntl
 import hashlib
+import re
 import os
 from contextlib import contextmanager
 
@@ -143,3 +144,33 @@ def check_rows_or_400(rows, columns=None):
 
     if errors:
         raise HTTPException(status_code=400, detail='; '.join(errors))
+
+
+# Four numbers of up to three digits, each at most 255: the rule of check_ip
+# in sophomorix-device
+IPV4 = re.compile(r'([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})')
+
+
+def check_device_ips_or_400(rows):
+    """
+    The ip column of devices.csv goes into commands of sophomorix-device:
+    only an IPv4 address or DHCP. Comment and empty lines are skipped.
+
+    :raises HTTPException 400: naming every invalid address
+    """
+
+    errors = []
+    for number, row in enumerate(rows, start=1):
+        room = str(row.get('room') or '')
+        if room.startswith('#') or not any(row.values()):
+            continue
+        # The same rules as check_ip of sophomorix-device: DHCP exactly, or an
+        # address with ASCII blanks around it. An empty ip stops the import too.
+        ip = str(row.get('ip') or '')
+        match = IPV4.fullmatch(ip.strip(' \t'))
+        if ip != 'DHCP' and not (match and all(int(octet) <= 255 for octet in match.groups())):
+            errors.append(f"Line {number}: {ip!r} is no valid IPv4 address")
+
+    if errors:
+        raise HTTPException(status_code=400, detail='; '.join(errors))
+
