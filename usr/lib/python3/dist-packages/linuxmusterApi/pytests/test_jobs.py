@@ -303,3 +303,50 @@ def test_the_devices_list_is_not_written_with_a_bad_ip(monkeypatch):
             school='default-school', content=MgmtList(data=[{'room': 'r1', 'hostname': 'pc01', 'ip': '10.0.0.1$(x)'}]),
             response=Response(), if_match=None, who=admin)
     assert error.value.status_code == 400 and 'Line 1' in error.value.detail
+
+
+@pytest.fixture
+def computer_roles(monkeypatch):
+    from types import SimpleNamespace
+    from linuxmusterTools.lmnconfig import ComputerRoles
+    from utils import csvfiles
+    roles = ComputerRoles(accounts=('classroom-studentcomputer',), dns_only=('printer',),
+                          default='classroom-studentcomputer')
+    monkeypatch.setattr(csvfiles, 'SophomorixIni', lambda: SimpleNamespace(computer_roles=roles))
+
+
+def test_device_hostnames_too_long_for_an_account(computer_roles):
+    from utils.csvfiles import check_device_hostnames_or_400
+    rows = [
+        {'room': 'r1', 'hostname': 'pc01', 'sophomorixRole': ''},
+        # agy- + 12 characters = 16
+        {'room': 'r1', 'hostname': 'abcdefghijkl', 'sophomorixRole': 'classroom-studentcomputer'},
+        # no computer account, no limit
+        {'room': 'r1', 'hostname': 'abcdefghijklmnop', 'sophomorixRole': 'printer'},
+        # the default role has an account
+        {'room': 'r1', 'hostname': 'abcdefghijklm', 'sophomorixRole': ''},
+        {'room': '# abcdefghijklmnopqrstuvwxyz'},
+    ]
+    with pytest.raises(HTTPException) as error:
+        check_device_hostnames_or_400(rows, 'agy')
+    assert error.value.detail.startswith('Line 2: agy-abcdefghijkl is longer than 15')
+    assert 'Line 4' in error.value.detail and 'Line 3' not in error.value.detail
+    # the same names fit without the prefix of a school
+    check_device_hostnames_or_400(rows[:2], 'default-school')
+
+
+def test_the_import_is_refused_with_a_too_long_hostname(monkeypatch, computer_roles):
+    from types import SimpleNamespace
+    from routers_v1 import devices
+    from utils import checks
+    from security import AuthenticatedUser
+
+    monkeypatch.setattr(checks, 'is_valid_school', lambda school: True)
+    monkeypatch.setattr(devices, 'Devices', lambda school: SimpleNamespace(devices=[
+        {'room': 'r1', 'hostname': 'abcdefghijkl', 'sophomorixRole': '', 'csvLine': 7},
+    ]))
+    monkeypatch.setattr(devices.subprocess, 'run', lambda *a, **k: pytest.fail('must not import'))
+    admin = AuthenticatedUser(dn='', user='ga', role='globaladministrator', school='global')
+    with pytest.raises(HTTPException) as error:
+        devices.do_import_devices(school='agy', request=None, response=None, background=False, who=admin)
+    assert error.value.status_code == 400 and error.value.detail.startswith('Line 7: agy-abcdefghijkl')
