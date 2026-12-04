@@ -269,7 +269,7 @@ def test_a_comment_is_recognised_by_the_first_column():
     check_rows_or_400([{'b': 'x', 'a': '# y;z'}], ['a', 'b'])
 
 
-@pytest.mark.parametrize('ip', ['10.0.0.5$(touch /tmp/x)', '10.0.0.256', '10.0.0', '10.0.0.1x', ' DHCP ', '\xa010.0.0.1', '', '  '])
+@pytest.mark.parametrize('ip', ['10.0.0.5$(touch /tmp/x)', '10.0.0.256', '10.0.0', '10.0.0.1x', '0010.0.0.1', ' DHCP ', '\xa010.0.0.1', '', '  '])
 def test_device_ips_are_refused(ip):
     with pytest.raises(HTTPException) as error:
         check_device_ips_or_400([{'room': 'r1', 'hostname': 'pc01', 'ip': ip}])

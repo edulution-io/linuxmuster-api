@@ -146,9 +146,9 @@ def check_rows_or_400(rows, columns=None):
         raise HTTPException(status_code=400, detail='; '.join(errors))
 
 
-# Four numbers from 0 to 255 without leading zeros
-# Four numbers from 0 to 255, leading zeros allowed like sophomorix-device does
-IPV4 = re.compile(r'0*(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\.0*(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}')
+# Four numbers of up to three digits, each at most 255: the rule of check_ip
+# in sophomorix-device
+IPV4 = re.compile(r'([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})')
 
 
 def check_device_ips_or_400(rows):
@@ -167,7 +167,8 @@ def check_device_ips_or_400(rows):
         # The same rules as check_ip of sophomorix-device: DHCP exactly, or an
         # address with ASCII blanks around it. An empty ip stops the import too.
         ip = str(row.get('ip') or '')
-        if ip != 'DHCP' and not IPV4.fullmatch(ip.strip(' \t')):
+        match = IPV4.fullmatch(ip.strip(' \t'))
+        if ip != 'DHCP' and not (match and all(int(octet) <= 255 for octet in match.groups())):
             errors.append(f"Line {number}: {ip!r} is no valid IPv4 address")
 
     if errors:
