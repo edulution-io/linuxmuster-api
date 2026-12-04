@@ -16,6 +16,8 @@ from contextlib import contextmanager
 from fastapi import HTTPException
 from linuxmusterTools.lmnfile import LMNFile
 from linuxmusterTools.lmnfile.fieldnames import csv_fieldnames
+from linuxmusterTools.devices.validator import validate_hostname
+from linuxmusterTools.lmnconfig import SophomorixIni
 
 from . import checks
 
@@ -149,6 +151,46 @@ def check_rows_or_400(rows, columns=None):
 # Four numbers of up to three digits, each at most 255: the rule of check_ip
 # in sophomorix-device
 IPV4 = re.compile(r'([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})')
+
+
+def device_hostname_errors(rows, school, line_key=None):
+    """
+    The machine account of a device is <school>-<hostname> (the hostname
+    alone in default-school), and an account name has at most 15
+    characters. sophomorix and linuxmuster-import-devices do not check it, so
+    a too long name only fails when the computer joins the domain.
+
+    :param rows: Rows of devices.csv
+    :param school: School of the file
+    :param line_key: Key of a row holding its line in the file, else the
+        position in rows counts from 1
+    :return: One message per too long name
+    :rtype: list
+    """
+
+    roles = SophomorixIni().computer_roles
+    errors = []
+    for number, row in enumerate(rows, start=1):
+        room = str(row.get('room') or '')
+        if room.startswith('#') or not any(row.values()):
+            continue
+        hostname = str(row.get('hostname') or '')
+        role = str(row.get('sophomorixRole') or '')
+        for finding in validate_hostname(hostname, role=role, school=school, roles=roles):
+            if finding.code == 'hostname.too_long':
+                line = row.get(line_key, number) if line_key else number
+                errors.append(f"Line {line}: {finding.message}")
+    return errors
+
+
+def check_device_hostnames_or_400(rows, school):
+    """
+    :raises HTTPException 400: naming every host name too long for a machine account
+    """
+
+    errors = device_hostname_errors(rows, school)
+    if errors:
+        raise HTTPException(status_code=400, detail='; '.join(errors))
 
 
 def check_device_ips_or_400(rows):

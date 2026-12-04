@@ -4,13 +4,23 @@ import subprocess
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 
 from security import RoleChecker, AuthenticatedUser
+from linuxmusterTools.devices import Devices
 from linuxmusterTools.ldapconnector import LMNLdapReader as lr, LMNDevice
 from linuxmusterTools.lmnconfig import SophomorixIni
 from linuxmusterTools.lmnfile import LMNFile
 from linuxmusterTools.samba_util import DeviceManager
 from utils.checks import get_printer_or_404
 from utils import jobs
-from utils.csvfiles import check_device_ips_or_400, check_rows_or_400, etag, fieldnames, read_with_etag, unchanged_or_412
+from utils.csvfiles import (
+    check_device_hostnames_or_400,
+    check_device_ips_or_400,
+    check_rows_or_400,
+    device_hostname_errors,
+    etag,
+    fieldnames,
+    read_with_etag,
+    unchanged_or_412,
+)
 from utils.sophomorix import lmn_getSophomorixValue
 from .body_schemas import MgmtList, Device
 from utils.checks import check_valid_school_or_404, require_school
@@ -208,8 +218,10 @@ def post_management_list_content(school: str, content: MgmtList, response: Respo
     to request. This will overwrite the content of the CSV file, but LMNFile automatically makes a backup of the old
     CSV file.
 
-    Values must not contain `;`, `"` or line breaks, and `ip` must be an IPv4
-    address or `DHCP`, otherwise 400 naming the lines. With an `If-Match`
+    Values must not contain `;`, `"` or line breaks, `ip` must be an IPv4
+    address or `DHCP`, and `<school>-<hostname>` (the hostname alone in
+    default-school) must not be longer than 15 characters for a role with a
+    computer account, otherwise 400 naming the lines. With an `If-Match`
     header (the `ETag` of the GET), it is refused with 412 if the file was
     changed in the meantime.
 
@@ -238,6 +250,7 @@ def post_management_list_content(school: str, content: MgmtList, response: Respo
 
     check_rows_or_400(content.data, fieldnames(path))
     check_device_ips_or_400(content.data)
+    check_device_hostnames_or_400(content.data, school)
 
     # Filter status key if given
     for d in content.data:
@@ -265,6 +278,9 @@ def do_import_devices(school: str, request: Request, response: Response, backgro
     One import runs at a time (devices or subnets): while another one runs,
     the answer is 409 with the id of its job.
 
+    A host name too long for its computer account (`<school>-<hostname>` over
+    15 characters) is refused with 400 naming the lines, before the import.
+
     ### Access
     - global-administrators
     - school-administrators
@@ -276,6 +292,11 @@ def do_import_devices(school: str, request: Request, response: Response, backgro
     :rtype: dict
     """
 
+
+    # A file written by hand or by an older version is checked too
+    errors = device_hostname_errors(Devices(school=school).devices, school, line_key='csvLine')
+    if errors:
+        raise HTTPException(status_code=400, detail='; '.join(errors))
 
     def run():
         cmd = ['linuxmuster-import-devices', '--school', school]
