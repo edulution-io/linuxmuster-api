@@ -13,6 +13,7 @@ from fastapi import HTTPException, Response
 from main import app
 from routers_v1 import devices, exam, listmanagement, print_passwords, projects, schools, subnets, users
 from routers_v1.body_schemas import (
+    NewSchool,
     CustomFieldsBody, NewAccount, PrintPasswordsTeachersParameter, Project, SchoolSettingsBody, StopExam,
     SubnetList, UserList, UserQuotas,
 )
@@ -64,6 +65,7 @@ def roles_of(method, path):
     ('POST', '/v1/print-passwords/teachers', 'RoleChecker', ['globaladministrator', 'schooladministrator']),
     ('POST', '/v1/subnets/', 'RoleChecker', ['globaladministrator']),
     ('POST', '/v1/subnets/import-subnets', 'RoleChecker', ['globaladministrator']),
+    ('POST', '/v1/schools/', 'RoleChecker', ['globaladministrator']),
 ])
 def test_access_rules(method, path, checker, roles):
     assert roles_of(method, path) == (checker, roles)
@@ -323,3 +325,50 @@ def test_settings_are_read_with_their_etag():
     with pytest.raises(HTTPException) as error:
         schools._snapshot(iter(range(100)).__next__, lambda: 'x')
     assert error.value.status_code == 503
+
+
+@pytest.mark.parametrize('body, status', [
+    ({'school': 'Agy'}, 400),
+    ({'school': 'a-b'}, 400),
+    ({'school': 'agy', 'fileserver': 'file01'}, 400),
+    ({'school': 'agy', 'fileserver': '//file01.lan/agy'}, 400),
+    ({'school': 'abc'}, 409),
+])
+def test_a_new_school_is_refused_before_the_job(monkeypatch, body, status):
+    monkeypatch.setattr(schools, 'is_valid_school', lambda school: school == 'abc')
+    monkeypatch.setattr(schools, 'create_school', lambda *a: pytest.fail('must not run'))
+    with pytest.raises(HTTPException) as error:
+        schools.post_school(NewSchool(**body), REQUEST, GA)
+    assert error.value.status_code == status
+    assert jobs.list_jobs(GA) == []
+
+
+def test_a_new_school_is_created_in_a_job(monkeypatch):
+    calls = []
+    monkeypatch.setattr(schools, 'is_valid_school', lambda school: False)
+    monkeypatch.setattr(schools, 'create_school', lambda school, fileserver: calls.append((school, fileserver)) or 'done')
+    job = schools.post_school(NewSchool(school='agy', fileserver=' File01.Example.lan '), REQUEST, GA)
+    assert wait(job['job'], GA)['result'] == 'done'
+    assert calls == [('agy', 'file01.example.lan')]
+
+
+def test_a_failed_school_creation_keeps_its_log(monkeypatch):
+    def fail(school, fileserver):
+        error = schools.SchoolCreateError('sophomorix-school failed')
+        error.log = '# 1/4 share agy'
+        raise error
+
+    monkeypatch.setattr(schools, 'is_valid_school', lambda school: False)
+    monkeypatch.setattr(schools, 'create_school', fail)
+    job = wait(schools.post_school(NewSchool(school='agy'), REQUEST, GA)['job'], GA)
+    assert job['status'] == 'failed'
+    assert job['error']['detail'] == {'message': 'sophomorix-school failed', 'log': '# 1/4 share agy'}
+
+
+def test_a_failed_school_creation_can_be_resumed(monkeypatch):
+    calls = []
+    monkeypatch.setattr(schools, 'is_valid_school', lambda school: True)
+    monkeypatch.setattr(schools, 'create_school', lambda school, fileserver: calls.append(school) or 'done')
+    job = schools.post_school(NewSchool(school='agy', resume=True), REQUEST, GA)
+    assert wait(job['job'], GA)['result'] == 'done'
+    assert calls == ['agy']
