@@ -271,6 +271,18 @@ class UserQuotas(BaseModel):
     mailquota: UserMailQuota | None = None
     quotas: list[UserShareQuota] = []
 
+class NewSchool(BaseModel):
+    """
+    A new school, with its share on this server or on a fileserver.
+    """
+
+    model_config = ConfigDict(extra='forbid')
+
+    school: str = Field(examples=['agy'])
+    fileserver: str | None = Field(default=None, examples=['file01.example.lan'])
+    # continue a creation that failed after the school was created in the AD
+    resume: bool = False
+
 class SchoolSettingsBody(BaseModel):
     """
     Partial content of school.conf: {section: {setting: value}}.
