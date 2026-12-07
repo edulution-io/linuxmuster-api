@@ -153,6 +153,31 @@ def check_rows_or_400(rows, columns=None):
 IPV4 = re.compile(r'([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})')
 
 
+def read_device_rows(path):
+    """
+    Read devices.csv for the checks before an import, without writing to it:
+    LMNFile removes a BOM by rewriting the file, and its device helpers fail
+    on short lines, which the importer reports itself.
+
+    :return: Rows with the columns of devices.csv, missing ones empty, and
+        the physical line in 'line'
+    :rtype: list
+    """
+
+    columns = csv_fieldnames['devices']
+    rows = []
+    try:
+        with open(path, encoding='utf-8-sig', errors='replace', newline='') as f:
+            for number, line in enumerate(f, start=1):
+                values = line.rstrip('\r\n').split(';')
+                row = {column: (values[i] if i < len(values) else '') for i, column in enumerate(columns)}
+                row['line'] = number
+                rows.append(row)
+    except FileNotFoundError:
+        pass
+    return rows
+
+
 def device_hostname_errors(rows, school, line_key=None):
     """
     The machine account of a device is <school>-<hostname> (the hostname
@@ -172,9 +197,9 @@ def device_hostname_errors(rows, school, line_key=None):
     errors = []
     for number, row in enumerate(rows, start=1):
         room = str(row.get('room') or '')
-        if room.startswith('#') or not any(row.values()):
-            continue
         hostname = str(row.get('hostname') or '')
+        if room.startswith('#') or not hostname:
+            continue
         role = str(row.get('sophomorixRole') or '')
         for finding in validate_hostname(hostname, role=role, school=school, roles=roles):
             if finding.code == 'hostname.too_long':

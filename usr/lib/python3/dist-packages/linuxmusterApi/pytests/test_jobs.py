@@ -335,18 +335,74 @@ def test_device_hostnames_too_long_for_an_account(computer_roles):
     check_device_hostnames_or_400(rows[:2], 'default-school')
 
 
-def test_the_import_is_refused_with_a_too_long_hostname(monkeypatch, computer_roles):
+def _import(monkeypatch, tmp_path, content, background=False):
     from types import SimpleNamespace
+    from fastapi import Response
     from routers_v1 import devices
     from utils import checks
     from security import AuthenticatedUser
 
     monkeypatch.setattr(checks, 'is_valid_school', lambda school: True)
-    monkeypatch.setattr(devices, 'Devices', lambda school: SimpleNamespace(devices=[
-        {'room': 'r1', 'hostname': 'abcdefghijkl', 'sophomorixRole': '', 'csvLine': 7},
-    ]))
-    monkeypatch.setattr(devices.subprocess, 'run', lambda *a, **k: pytest.fail('must not import'))
+    path = tmp_path / 'devices.csv'
+    path.write_bytes(content)
+    real = devices.read_device_rows
+    monkeypatch.setattr(devices, 'read_device_rows', lambda p: real(str(path)))
+    imported = []
+    monkeypatch.setattr(devices.subprocess, 'run', lambda cmd, **k: imported.append(cmd) or SimpleNamespace(returncode=0, stdout=b'ok'))
     admin = AuthenticatedUser(dn='', user='ga', role='globaladministrator', school='global')
+    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(notifications={})))
+    answer = devices.do_import_devices(school='agy', request=request, response=Response(), background=background, who=admin)
+    return answer, imported, path, admin
+
+
+LONG = b'r1;abcdefghijkl;g1;02:00:00:00:00:01;DHCP;;;;classroom-studentcomputer;;1;;;;;\n'
+
+
+def test_the_import_is_refused_with_a_too_long_hostname(monkeypatch, tmp_path, computer_roles, run_dir):
     with pytest.raises(HTTPException) as error:
-        devices.do_import_devices(school='agy', request=None, response=None, background=False, who=admin)
-    assert error.value.status_code == 400 and error.value.detail.startswith('Line 7: agy-abcdefghijkl')
+        _import(monkeypatch, tmp_path, b'# comment;abcdefghijklmnop\n' + LONG)
+    assert error.value.status_code == 400 and error.value.detail.startswith('Line 2: agy-abcdefghijkl')
+
+
+def test_a_background_import_fails_with_a_too_long_hostname(monkeypatch, tmp_path, computer_roles, run_dir):
+    answer, imported, path, admin = _import(monkeypatch, tmp_path, LONG, background=True)
+    for _ in range(300):
+        job = jobs.public(jobs.get_or_404(answer['job'], admin), admin)
+        if job['status'] in jobs.FINISHED:
+            break
+        time.sleep(0.01)
+    assert job['status'] == 'failed' and job['error']['status'] == 400
+    assert imported == []
+
+
+def test_a_running_import_answers_409_before_the_check(monkeypatch, tmp_path, computer_roles, run_dir):
+    with jobs.serial_lock('import'):
+        with pytest.raises(HTTPException) as error:
+            _import(monkeypatch, tmp_path, LONG)
+    assert error.value.status_code == 409
+
+
+def test_short_lines_and_a_bom_reach_the_importer(monkeypatch, tmp_path, computer_roles, run_dir):
+    content = '\ufeffr1;pc01\n'.encode('utf-8') + b'\n' + b'r1;pc02;g1\n'
+    answer, imported, path, admin = _import(monkeypatch, tmp_path, content)
+    assert imported and answer == 'ok'
+    # read only: the BOM stays
+    assert path.read_bytes() == content
+
+
+def test_the_devices_list_is_not_written_during_an_import(monkeypatch, run_dir):
+    from fastapi import Response
+    from routers_v1 import devices
+    from routers_v1.body_schemas import MgmtList
+    from security import AuthenticatedUser
+    from utils import checks
+
+    monkeypatch.setattr(checks, 'is_valid_school', lambda school: True)
+    monkeypatch.setattr(devices, 'LMNFile', lambda *a, **k: pytest.fail('must not write'))
+    admin = AuthenticatedUser(dn='', user='ga', role='globaladministrator', school='global')
+    with jobs.serial_lock('import'):
+        with pytest.raises(HTTPException) as error:
+            devices.post_management_list_content(
+                school='default-school', content=MgmtList(data=[{'room': 'r1', 'hostname': 'pc01', 'ip': '10.0.0.1'}]),
+                response=Response(), if_match=None, who=admin)
+    assert error.value.status_code == 409
