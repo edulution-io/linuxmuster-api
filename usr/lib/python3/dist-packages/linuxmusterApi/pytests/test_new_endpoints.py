@@ -331,6 +331,8 @@ def test_settings_are_read_with_their_etag():
     ({'school': 'Agy'}, 400),
     ({'school': 'a-b'}, 400),
     ({'school': 'agy', 'fileserver': 'file01'}, 400),
+    ({'school': 'agy', 'fileserver': ''}, 400),
+    ({'school': 'agy', 'fileserver': '  '}, 400),
     ({'school': 'agy', 'fileserver': '//file01.lan/agy'}, 400),
     ({'school': 'abc'}, 409),
 ])

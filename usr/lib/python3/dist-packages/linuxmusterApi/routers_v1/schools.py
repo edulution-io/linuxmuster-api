@@ -133,7 +133,8 @@ def post_school(body: NewSchool, request: Request, who: AuthenticatedUser = Depe
     """
 
 
-    fileserver = body.fileserver.strip().lower() if body.fileserver else None
+    # an empty fileserver is refused, not taken as a local share
+    fileserver = body.fileserver.strip().lower() if body.fileserver is not None else None
 
     try:
         check_school_name(body.school)
