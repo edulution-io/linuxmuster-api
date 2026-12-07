@@ -348,14 +348,14 @@ def test_a_new_school_is_refused_before_the_job(monkeypatch, body, status):
 def test_a_new_school_is_created_in_a_job(monkeypatch):
     calls = []
     monkeypatch.setattr(schools, 'is_valid_school', lambda school: False)
-    monkeypatch.setattr(schools, 'create_school', lambda school, fileserver: calls.append((school, fileserver)) or 'done')
+    monkeypatch.setattr(schools, 'create_school', lambda school, fileserver, exist_ok: calls.append((school, fileserver, exist_ok)) or 'done')
     job = schools.post_school(NewSchool(school='agy', fileserver=' File01.Example.lan '), REQUEST, GA)
     assert wait(job['job'], GA)['result'] == 'done'
-    assert calls == [('agy', 'file01.example.lan')]
+    assert calls == [('agy', 'file01.example.lan', False)]
 
 
 def test_a_failed_school_creation_keeps_its_log(monkeypatch):
-    def fail(school, fileserver):
+    def fail(school, fileserver, exist_ok):
         error = schools.SchoolCreateError('sophomorix-school failed')
         error.log = '# 1/4 share agy'
         raise error
@@ -370,7 +370,20 @@ def test_a_failed_school_creation_keeps_its_log(monkeypatch):
 def test_a_failed_school_creation_can_be_resumed(monkeypatch):
     calls = []
     monkeypatch.setattr(schools, 'is_valid_school', lambda school: True)
-    monkeypatch.setattr(schools, 'create_school', lambda school, fileserver: calls.append(school) or 'done')
+    monkeypatch.setattr(schools, 'create_school', lambda school, fileserver, exist_ok: calls.append((school, exist_ok)) or 'done')
     job = schools.post_school(NewSchool(school='agy', resume=True), REQUEST, GA)
     assert wait(job['job'], GA)['result'] == 'done'
-    assert calls == ['agy']
+    assert calls == [('agy', True)]
+
+
+def test_a_school_created_in_the_meantime_fails_the_job_with_409(monkeypatch):
+    # free when the request came, created by an earlier job when this one runs
+    monkeypatch.setattr(schools, 'is_valid_school', lambda school: False)
+
+    def exists(school, fileserver, exist_ok):
+        assert not exist_ok
+        raise schools.SchoolExistsError(f'The school {school} exists already.')
+
+    monkeypatch.setattr(schools, 'create_school', exists)
+    job = wait(schools.post_school(NewSchool(school='agy'), REQUEST, GA)['job'], GA)
+    assert job['status'] == 'failed' and job['error']['status'] == 409

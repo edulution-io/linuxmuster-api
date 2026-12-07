@@ -13,6 +13,7 @@ from linuxmusterTools.quotas import apply_school_quota
 from linuxmusterTools.ldapconnector.checks.schools import is_valid_school
 from linuxmusterTools.schools import (
     SchoolCreateError,
+    SchoolExistsError,
     check_fileserver,
     check_school_name,
     create_school,
@@ -150,8 +151,12 @@ def post_school(body: NewSchool, request: Request, who: AuthenticatedUser = Depe
         )
 
     def create():
+        # Checked again by create_school() when the job runs: a second
+        # request for the same school may have passed the check above
         try:
-            return create_school(body.school, fileserver)
+            return create_school(body.school, fileserver, exist_ok=body.resume)
+        except SchoolExistsError as error:
+            raise HTTPException(status_code=409, detail={'message': str(error), 'log': ''}) from error
         except SchoolCreateError as error:
             raise HTTPException(
                 status_code=500,
