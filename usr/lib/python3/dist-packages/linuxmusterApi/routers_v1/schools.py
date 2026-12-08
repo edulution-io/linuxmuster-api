@@ -10,10 +10,18 @@ from linuxmusterTools.lmnconfig import (
     SchoolSettingsError,
 )
 from linuxmusterTools.quotas import apply_school_quota
+from linuxmusterTools.ldapconnector.checks.schools import is_valid_school
+from linuxmusterTools.schools import (
+    SchoolCreateError,
+    SchoolExistsError,
+    check_fileserver,
+    check_school_name,
+    create_school,
+)
 from utils import jobs
 from utils.checks import require_school
 from utils.csvfiles import if_match_tags
-from .body_schemas import CustomFieldsBody, SchoolSettingsBody
+from .body_schemas import CustomFieldsBody, NewSchool, SchoolSettingsBody
 
 
 router = APIRouter(
@@ -90,6 +98,72 @@ def get_all_schools(who: AuthenticatedUser = Depends(RoleChecker("G"))):
 
 
     return lr.get('/schools')
+
+@router.post("/", status_code=202, name="Create a new school")
+def post_school(body: NewSchool, request: Request, who: AuthenticatedUser = Depends(RoleChecker("G"))):
+    """
+    ## Create a new school.
+
+    Without `fileserver`, the share of the school is created on this server
+    (/srv/samba/schools/<school>). With `fileserver`, the share is only a DFS
+    link to //<fileserver>/<school>: that share must already exist on the
+    fileserver, with quotas and the same administrator password.
+
+    Then the school is added to sophomorix.conf, its school.conf is written
+    and sophomorix creates its OU, groups and directories.
+
+    Example: {"school": "agy", "fileserver": "file01.example.lan"}
+
+    Returns the id of a background job, see `GET /jobs/{job}`. Its result is
+    the log of the steps. If a step fails, the steps before it stay done, and
+    the same request continues where it stopped. Once the school is in the AD,
+    the request is refused with 409 unless it has `"resume": true`.
+
+    ### Access
+    - global-administrators
+
+    ### This endpoint uses Sophomorix.
+
+    \f
+    :param body: Name of the school and optional fileserver
+    :type body: NewSchool
+    :param who: User requesting the data, read from API Token
+    :type who: AuthenticatedUser
+    :return: Job id
+    :rtype: dict
+    """
+
+
+    # an empty fileserver is refused, not taken as a local share
+    fileserver = body.fileserver.strip().lower() if body.fileserver is not None else None
+
+    try:
+        check_school_name(body.school)
+        if fileserver is not None:
+            check_fileserver(fileserver)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    if is_valid_school(body.school) and not body.resume:
+        raise HTTPException(
+            status_code=409,
+            detail=f"The school {body.school} exists already. To continue a creation that failed, send \"resume\": true.",
+        )
+
+    def create():
+        # Checked again by create_school() when the job runs: a second
+        # request for the same school may have passed the check above
+        try:
+            return create_school(body.school, fileserver, exist_ok=body.resume)
+        except SchoolExistsError as error:
+            raise HTTPException(status_code=409, detail={'message': str(error), 'log': ''}) from error
+        except SchoolCreateError as error:
+            raise HTTPException(
+                status_code=500,
+                detail={'message': str(error), 'log': getattr(error, 'log', '')},
+            ) from error
+
+    return jobs.start_for(request, 'school-create', who, 'global', create, serial='school-create')
 
 @router.get("/{school}", name="Retrieve informations from a specific school")
 def get_school(school: str, who: AuthenticatedUser = Depends(RoleChecker("G"))):
