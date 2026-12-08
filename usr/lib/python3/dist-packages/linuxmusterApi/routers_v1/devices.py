@@ -10,7 +10,17 @@ from linuxmusterTools.lmnfile import LMNFile
 from linuxmusterTools.samba_util import DeviceManager
 from utils.checks import get_printer_or_404
 from utils import jobs
-from utils.csvfiles import check_device_ips_or_400, check_rows_or_400, etag, fieldnames, read_with_etag, unchanged_or_412
+from utils.csvfiles import (
+    check_device_hostnames_or_400,
+    check_device_ips_or_400,
+    check_rows_or_400,
+    device_hostname_errors,
+    read_device_rows,
+    etag,
+    fieldnames,
+    read_with_etag,
+    unchanged_or_412,
+)
 from utils.sophomorix import lmn_getSophomorixValue
 from .body_schemas import MgmtList, Device
 from utils.checks import check_valid_school_or_404, require_school
@@ -208,8 +218,11 @@ def post_management_list_content(school: str, content: MgmtList, response: Respo
     to request. This will overwrite the content of the CSV file, but LMNFile automatically makes a backup of the old
     CSV file.
 
-    Values must not contain `;`, `"` or line breaks, and `ip` must be an IPv4
-    address or `DHCP`, otherwise 400 naming the lines. With an `If-Match`
+    Values must not contain `;`, `"` or line breaks, `ip` must be an IPv4
+    address or `DHCP`, and `<school>-<hostname>` (the hostname alone in
+    default-school) must not be longer than 15 characters for a role with a
+    computer account, otherwise 400 naming the lines. While devices or
+    subnets are imported, it is refused with 409 and the id of the import job. With an `If-Match`
     header (the `ETag` of the GET), it is refused with 412 if the file was
     changed in the meantime.
 
@@ -238,13 +251,16 @@ def post_management_list_content(school: str, content: MgmtList, response: Respo
 
     check_rows_or_400(content.data, fieldnames(path))
     check_device_ips_or_400(content.data)
+    check_device_hostnames_or_400(content.data, school)
 
     # Filter status key if given
     for d in content.data:
         if 'status' in d:
             del d['status']
 
-    with unchanged_or_412(path, if_match):
+    # The import checks the file and reads it again: it must not change in
+    # between
+    with jobs.serial_lock('import', wait=False), unchanged_or_412(path, if_match):
         try:
             with LMNFile(path, 'w') as devices_file:
                 devices_file.write(content.data)
@@ -265,6 +281,10 @@ def do_import_devices(school: str, request: Request, response: Response, backgro
     One import runs at a time (devices or subnets): while another one runs,
     the answer is 409 with the id of its job.
 
+    A host name too long for its computer account (`<school>-<hostname>` over
+    15 characters) stops the import with 400 naming the lines (as error of
+    the job with `background=true`).
+
     ### Access
     - global-administrators
     - school-administrators
@@ -277,7 +297,18 @@ def do_import_devices(school: str, request: Request, response: Response, backgro
     """
 
 
+    if school != 'default-school':
+        path = f"/etc/linuxmuster/sophomorix/{school}/{school}.devices.csv"
+    else:
+        path = "/etc/linuxmuster/sophomorix/default-school/devices.csv"
+
     def run():
+        # Checked here, under the lock of the imports, which the API also
+        # takes to write devices.csv: what is checked is what is imported.
+        # A file written by hand or by an older version is checked too.
+        errors = device_hostname_errors(read_device_rows(path), school, line_key='line')
+        if errors:
+            raise HTTPException(status_code=400, detail='; '.join(errors))
         cmd = ['linuxmuster-import-devices', '--school', school]
         results = subprocess.run(cmd, stdout=subprocess.PIPE)
         output = results.stdout.decode(errors='replace')
