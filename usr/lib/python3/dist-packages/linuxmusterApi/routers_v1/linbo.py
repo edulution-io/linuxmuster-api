@@ -1540,6 +1540,10 @@ def delete_image(
     An image whose `.info` is missing or incomplete, listed with an `error`,
     can be deleted too.
 
+    If the image is deleted or renamed but its Windows driver assignments
+    could not follow, the answer is still 200, with the profiles to fix by
+    hand in `warnings`.
+
     **Not school-scoped.** `/srv/linbo` holds one set of files for the whole
     server, so a school-administrator changes here what every school uses.
     Per-school LINBO files are a later step.
@@ -1562,8 +1566,12 @@ def delete_image(
     if image_name not in manager.groups:
         raise HTTPException(status_code=404, detail=f"No image named {image_name}")
 
-    run_linbo_image_operation(lambda: manager.delete(image_name))
-    return {"image": image_name, "status": "deleted"}
+    warnings = []
+    run_linbo_image_operation(lambda: manager.delete(image_name), warnings)
+    result = {"image": image_name, "status": "deleted"}
+    if warnings:
+        result["warnings"] = warnings
+    return result
 
 
 @router.delete("/images/{image_name}/diff", name="Delete an image's differential image")
@@ -1676,6 +1684,10 @@ def rename_image(
     """
     ## Rename a LINBO image with its backups, differential image and sidecars.
 
+    If the image is deleted or renamed but its Windows driver assignments
+    could not follow, the answer is still 200, with the profiles to fix by
+    hand in `warnings`.
+
     **Not school-scoped.** `/srv/linbo` holds one set of files for the whole
     server, so a school-administrator changes here what every school uses.
     Per-school LINBO files are a later step.
@@ -1694,8 +1706,12 @@ def rename_image(
     get_linbo_image_group_or_404(manager, image_name)
     new_name = check_new_linbo_image_name_or_409(manager, body.new_name)
 
-    run_linbo_image_operation(lambda: manager.rename(image_name, new_name))
-    return {"image": new_name, "previousName": image_name, "status": "renamed"}
+    warnings = []
+    run_linbo_image_operation(lambda: manager.rename(image_name, new_name), warnings)
+    result = {"image": new_name, "previousName": image_name, "status": "renamed"}
+    if warnings:
+        result["warnings"] = warnings
+    return result
 
 
 @router.post("/images/{image_name}/duplicate", name="Duplicate a LINBO image")
