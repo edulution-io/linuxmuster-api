@@ -435,3 +435,37 @@ def test_an_info_the_loader_refuses_is_not_written(manager, change):
         linbo.save_image_extras("win11", LinboImageExtrasBody(info=change(INFO)), None, False, None)
     assert error.value.status_code == 400
     manager.save_extras.assert_not_called()
+
+
+def test_driver_assignment_error_is_an_os_error():
+    # why run_linbo_image_operation() has to catch it before OSError
+    assert issubclass(checks.DriverAssignmentError, OSError)
+
+
+def test_rename_reports_driver_assignments_that_did_not_follow(manager):
+    # the image is renamed, only the driver profiles still name the old one
+    manager.groups = {"win11": make_group()}
+    manager.rename.side_effect = checks.DriverAssignmentError("profile dell-7420 still assigned to win11")
+
+    result = linbo.rename_image("win11", LinboImageNameBody(new_name="win11-2026"), None)
+
+    assert result["status"] == "renamed"
+    assert result["warnings"] == ["profile dell-7420 still assigned to win11"]
+
+
+def test_delete_reports_driver_assignments_that_did_not_follow(manager):
+    manager.groups = {"win11": make_group()}
+    manager.delete.side_effect = checks.DriverAssignmentError("profile dell-7420: image.conf unreadable")
+
+    result = linbo.delete_image("win11", None)
+
+    assert result["status"] == "deleted" and len(result["warnings"]) == 1
+
+
+def test_other_os_errors_still_fail(manager):
+    manager.groups = {"win11": make_group()}
+    manager.delete.side_effect = OSError("disk")
+
+    with pytest.raises(HTTPException) as error:
+        linbo.delete_image("win11", None)
+    assert error.value.status_code == 500

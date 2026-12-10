@@ -10,6 +10,7 @@ from linuxmusterTools.ldapconnector import LMNLdapReader as lr
 from linuxmusterTools.ldapconnector.checks import is_valid_school
 from linuxmusterTools.linbo.config import LinboConfigManager
 from linuxmusterTools.linbo import ImageExistsError, IncompleteImageInfoError, LINBO_PATH, timestamp2date
+from linuxmusterTools.linbo.drivers import DriverAssignmentError
 from linuxmusterTools.passwords import PasswordRules
 
 
@@ -427,7 +428,7 @@ def check_linbo_backup_date_or_404(group, timestamp):
 
     return date
 
-def run_linbo_image_operation(operation):
+def run_linbo_image_operation(operation, warnings=None):
     """
     Run a LinboImageManager mutation and map its failure modes onto status
     codes. RuntimeError is what LinboImageGroup raises for a group whose
@@ -436,12 +437,21 @@ def run_linbo_image_operation(operation):
     validating input ahead of it.
 
     :param operation: Zero-argument callable performing the actual mutation
+    :param warnings: List the message of a DriverAssignmentError goes to:
+        the image was renamed or deleted, only its driver assignments could
+        not follow, so this is not a failure of the request
     :return: Whatever operation() returns
     """
 
 
     try:
         return operation()
+    except DriverAssignmentError as error:
+        # Before OSError, of which it is a subclass: the operation is done
+        logger.warning("LINBO image operation done, driver assignments not updated: %s", error)
+        if warnings is not None:
+            warnings.append(str(error))
+        return None
     except ImageExistsError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except RuntimeError as error:
