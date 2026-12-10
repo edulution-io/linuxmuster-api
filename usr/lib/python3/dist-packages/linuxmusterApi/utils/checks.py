@@ -10,14 +10,8 @@ from linuxmusterTools.ldapconnector import LMNLdapReader as lr
 from linuxmusterTools.ldapconnector.checks import is_valid_school
 from linuxmusterTools.linbo.config import LinboConfigManager
 from linuxmusterTools.linbo import ImageExistsError, IncompleteImageInfoError, LINBO_PATH, timestamp2date
+from linuxmusterTools.linbo.drivers import DriverAssignmentError
 from linuxmusterTools.passwords import PasswordRules
-
-try:
-    from linuxmusterTools.linbo.drivers import DriverAssignmentError
-except ImportError:
-    # linuxmuster-tools without driver assignments on rename/delete
-    class DriverAssignmentError(Exception):
-        pass
 
 
 logger = logging.getLogger(__name__)

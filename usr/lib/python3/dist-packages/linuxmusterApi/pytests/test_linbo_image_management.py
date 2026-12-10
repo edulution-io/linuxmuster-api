@@ -437,6 +437,11 @@ def test_an_info_the_loader_refuses_is_not_written(manager, change):
     manager.save_extras.assert_not_called()
 
 
+def test_driver_assignment_error_is_an_os_error():
+    # why run_linbo_image_operation() has to catch it before OSError
+    assert issubclass(checks.DriverAssignmentError, OSError)
+
+
 def test_rename_reports_driver_assignments_that_did_not_follow(manager):
     # the image is renamed, only the driver profiles still name the old one
     manager.groups = {"win11": make_group()}
