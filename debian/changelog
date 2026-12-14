@@ -1,3 +1,38 @@
+linuxmuster-api7 (1:7.4.18~edu) lmn74; urgency=medium
+
+  * Depends on linuxmuster-tools7 (>= 1:7.4.22~).
+  * [security] Authentication, permissions and file handling hardened:
+    token revocation on password change, disable and logout, login failure
+    limit, school administrators limited to their own school, files in
+    /run/lmnapi with strict permissions.
+  * [security] The ip column of devices.csv only takes an IPv4 address or
+    DHCP.
+  * [security] Names passed to sophomorix-print are validated (no commas
+    in single names) and handed over only as option=value.
+  * [jobs] Long running commands run as background jobs (GET /jobs/...);
+    existing exam, print, project and import endpoints with
+    ?background=true.
+  * [schools] New POST /schools/ creates a school (local share or
+    fileserver) as job, global administrators only.
+  * [schools] New endpoints for school settings, custom fields and
+    applying quotas; user quotas; global and school administrators and
+    bind users; teacher password lists; subnet import.
+  * [csv] Lists are validated before writing and refused with 412 if they
+    changed in the meantime (If-Match).
+  * [devices] Host names too long for a machine account
+    (<school>-<hostname> over 15 characters) are refused on saving and
+    before import-devices. Saving devices.csv during an import answers 409.
+  * [linbo] start.conf, GRUB config and health routes are scoped to the
+    school of the group; history of linbo-remote runs in the sync API.
+  * [linbo] The changes feed carries hostGroupIds, the host query
+    linboGroupId, and the dnsmasq proxy export gets the school.
+  * [linbo] Renaming or deleting an image answers 200 with "warnings" when
+    its driver assignments could not follow, instead of 500.
+  * Fixes: clearing of user fields, password printing, broken image info,
+    split exam stop, member groups of lmngroups.
+
+ -- Lukas Lukic-Spitznagel <lukas.spitznagel@netzint.de>  Mon, 14 Dec 2026 12:43:03 +0100
+
 linuxmuster-api7 (1:7.4.17~edu) lmn74; urgency=high
 
   * Merge upstream 7.4.17 (security release). Upstream notes:
