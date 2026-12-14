@@ -7,6 +7,8 @@ linuxmuster-api7 (1:7.4.18~edu) lmn74; urgency=medium
     /run/lmnapi with strict permissions.
   * [security] The ip column of devices.csv only takes an IPv4 address or
     DHCP.
+  * [security] Names passed to sophomorix-print are validated (no commas
+    in single names) and handed over only as option=value.
   * [jobs] Long running commands run as background jobs (GET /jobs/...);
     existing exam, print, project and import endpoints with
     ?background=true.
@@ -20,8 +22,10 @@ linuxmuster-api7 (1:7.4.18~edu) lmn74; urgency=medium
   * [devices] Host names too long for a machine account
     (<school>-<hostname> over 15 characters) are refused on saving and
     before import-devices. Saving devices.csv during an import answers 409.
-  * [linbo] start.conf routes are scoped to the school of the group;
-    history of linbo-remote runs in the sync API.
+  * [linbo] start.conf, GRUB config and health routes are scoped to the
+    school of the group; history of linbo-remote runs in the sync API.
+  * [linbo] The changes feed carries hostGroupIds, the host query
+    linboGroupId, and the dnsmasq proxy export gets the school.
   * [linbo] Renaming or deleting an image answers 200 with "warnings" when
     its driver assignments could not follow, instead of 500.
   * Fixes: clearing of user fields, password printing, broken image info,
