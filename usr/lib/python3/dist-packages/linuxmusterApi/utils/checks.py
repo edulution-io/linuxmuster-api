@@ -256,6 +256,21 @@ def check_valid_school_or_404(school):
 
     return school
 
+def get_target_school(requested, who):
+    """
+    School an object is created or changed in. A requested school is only
+    honored for global-administrators and must exist: sophomorix would create
+    an unknown one. All others are restricted to their own school.
+    """
+
+    if who.school != 'global':
+        return who.school
+
+    if not requested or requested in ['default-school', 'global']:
+        return requested or 'default-school'
+
+    return check_valid_school_or_404(requested)
+
 def check_linbo_group_access(group_id, who):
     """
     A school-administrator may only address the hardware groups of their own
