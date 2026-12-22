@@ -2,7 +2,7 @@ import pytest
 from types import SimpleNamespace
 from fastapi import HTTPException
 
-from utils.checks import get_group_or_404, require_school
+from utils.checks import get_group_or_404, get_target_school, require_school
 
 
 class TestGetGroupOr404:
@@ -73,3 +73,25 @@ class TestRequireSchool:
             _dummy_endpoint(school='other-school', who=who)
         assert exc_info.value.status_code == 403
 
+
+
+class TestGetTargetSchool:
+    @pytest.fixture(autouse=True)
+    def schools(self, monkeypatch):
+        monkeypatch.setattr("utils.checks.is_valid_school", lambda school: school == 'agy')
+
+    @pytest.mark.parametrize("requested", ['', 'default-school', 'agy', 'unknown'])
+    def test_school_users_always_get_their_own_school(self, requested):
+        assert get_target_school(requested, SimpleNamespace(school='bsz')) == 'bsz'
+
+    def test_global_administrators_may_choose_an_existing_school(self):
+        assert get_target_school('agy', SimpleNamespace(school='global')) == 'agy'
+
+    def test_global_administrators_get_404_for_an_unknown_school(self):
+        with pytest.raises(HTTPException) as exc_info:
+            get_target_school('unknown', SimpleNamespace(school='global'))
+
+        assert exc_info.value.status_code == 404
+
+    def test_default_school_without_request(self):
+        assert get_target_school('', SimpleNamespace(school='global')) == 'default-school'

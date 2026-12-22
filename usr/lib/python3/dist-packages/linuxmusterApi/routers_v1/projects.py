@@ -6,7 +6,7 @@ from linuxmusterTools.ldapconnector import LMNLdapReader as lr, LMNProject
 from linuxmusterTools.common import Validator, NAME_RULES
 from utils import jobs
 from utils.sophomorix import lmn_getSophomorixValue
-from utils.checks import get_project_or_404
+from utils.checks import get_project_or_404, get_target_school
 
 
 router = APIRouter(
@@ -219,10 +219,10 @@ def create_project(project: str, project_details: Project, request: Request, res
         raise HTTPException(status_code=422, detail=f"{project} is not a valid name. Valid chars are {NAME_RULES['project']}")
 
     prefix = "p_"
-    if project_details.school:
-        if project_details.school not in ["default-school","global"]:
-            options.extend(['--school', project_details.school])
-            prefix = f"p_{project_details.school}-"
+    school = get_target_school(project_details.school, who)
+    if school not in ["default-school","global"]:
+        options.extend(['--school', school])
+        prefix = f"p_{school}-"
 
     # School specific request. For global-admins, it will return all projects from all schools
     projects = lr.get('/projects', attributes=['cn'], school=who.school)
@@ -338,9 +338,9 @@ def modify_project(project: str, project_details: Project, who: AuthenticatedUse
 
 
     prefix = "p_"
-    if project_details.school:
-        if project_details.school not in ["default-school","global"]:
-            prefix = f"p_{project_details.school}-"
+    school = get_target_school(project_details.school, who)
+    if school not in ["default-school","global"]:
+        prefix = f"p_{school}-"
 
     if not project.startswith(prefix):
         project = prefix + project
