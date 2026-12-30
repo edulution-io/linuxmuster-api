@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 from security import RoleChecker, AuthenticatedUser
@@ -30,7 +32,38 @@ router = APIRouter(
     responses={404: {"description": "Not found"}},
 )
 
+logger = logging.getLogger(__name__)
+
 CUSTOM_FIELD_NUMBERS = ('1', '2', '3', '4', '5')
+
+# SCHOOL_LONGNAME nobody set: the value of the template sophomorix-postinst
+# installs for every school, and the default of school.conf.master
+UNSET_SCHOOL_LONGNAMES = ('', 'Default School', 'Linuxmuster School')
+
+def _with_display_name(school):
+    """
+    Fill an empty displayName with SCHOOL_LONGNAME of school.conf: nothing
+    sets the attribute of the OU in the AD.
+
+    :param school: School as read from ldap
+    :type school: dict
+    :return: The school, displayName stays empty if there is no own name
+    :rtype: dict
+    """
+
+    if school.get('displayName'):
+        return school
+
+    try:
+        longname = SchoolSettings(school['ou']).read()['school']['SCHOOL_LONGNAME']
+    except Exception as error:
+        # One broken school.conf must not hide all schools
+        logger.warning('Could not read the name of the school %s: %s', school['ou'], error)
+        return school
+
+    if longname in UNSET_SCHOOL_LONGNAMES:
+        return school
+    return {**school, 'displayName': longname}
 
 def _etag(if_match, current):
     """
@@ -86,6 +119,10 @@ def get_all_schools(who: AuthenticatedUser = Depends(RoleChecker("G"))):
     """
     ## List all schools.
 
+    `displayName` is the one of the OU in the AD, or `SCHOOL_LONGNAME` of the
+    school.conf if that is empty. It is empty if nobody set a name, so that
+    two schools do not both show the name of the template ("Default School").
+
     ### Access
     - global-administrators
 
@@ -97,7 +134,7 @@ def get_all_schools(who: AuthenticatedUser = Depends(RoleChecker("G"))):
     """
 
 
-    return lr.get('/schools')
+    return [_with_display_name(school) for school in lr.get('/schools')]
 
 @router.post("/", status_code=202, name="Create a new school")
 def post_school(body: NewSchool, request: Request, who: AuthenticatedUser = Depends(RoleChecker("G"))):
@@ -184,6 +221,7 @@ def get_school(school: str, who: AuthenticatedUser = Depends(RoleChecker("G"))):
     school = lr.get(f'/schools/{school}')
     if not school:
         raise HTTPException(status_code=404, detail=f"School {school} not found")
+    school = _with_display_name(school)
 
     for item in ["schoolclasses", "projects"]:
         items = lr.getval(f'/{item}', 'cn')
